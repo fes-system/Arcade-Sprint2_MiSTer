@@ -131,30 +131,32 @@ end process;
 
 
 -- Motion object PROMs - These contain the car images for all 32 possible orientations
-J6 : work.dpram generic map (9,8)
+-- FES: infer only the connected PROM bits and map the full read port.
+J6 : entity work.dpram generic map (9,4)
 port map
 (
 	clock_a   => clk12,
 	wren_a    => dn_wr and rom_car_j6_cs,
 	address_a => dn_addr(8 downto 0),
-	data_a    => dn_data,
+	data_a    => dn_data(3 downto 0),
 
 	clock_b   => clk6,
 	address_b => Display(7 downto 3) & L5_reg(2 downto 0) & phi2,
-	q_b(3 downto 0)       => Vid(7 downto 4) 
+	q_b       => Vid(7 downto 4)
 );
 
-K6 : work.dpram generic map (9,8)
+-- FES: infer only the connected PROM bits and map the full read port.
+K6 : entity work.dpram generic map (9,4)
 port map
 (
 	clock_a   => clk12,
 	wren_a    => dn_wr and rom_car_k6_cs,
 	address_a => dn_addr(8 downto 0),
-	data_a    => dn_data,
+	data_a    => dn_data(3 downto 0),
 
 	clock_b   => clk6,
 	address_b => Display(7 downto 3) & L5_reg(2 downto 0) & phi2,
-	q_b(3 downto 0)       => Vid(3 downto 0) 
+	q_b       => Vid(3 downto 0)
 );
 
 	

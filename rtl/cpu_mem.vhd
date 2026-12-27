@@ -93,7 +93,8 @@ signal IRQ_n			: std_logic;
 signal NMI_n			: std_logic;
 signal RW_n				: std_logic;
 signal RnW 				: std_logic;
-signal A					: std_logic_vector(15 downto 0);
+-- FES: connect the entire T65 address port. Only the low bits are decoded.
+signal A : std_logic_vector(23 downto 0);
 signal ADR				: std_logic_vector(9 downto 0);
 signal cpuDin			: std_logic_vector(7 downto 0);
 signal cpuDout			: std_logic_vector(7 downto 0);
@@ -186,7 +187,7 @@ port map(
 		NMI_n => NMI_n,
 		SO_n => '1',
 		R_W_n => RW_n,
-		A(15 downto 0) => A,
+		A => A,
 		DI => cpuDin,
 		DO => cpuDout
 		);
@@ -230,7 +231,8 @@ end process;
 
 -- Program ROMs
 -- A1 ROM
-A1 : work.dpram generic map (11,8)
+-- FES: instantiate the inferred RAM as a VHDL entity.
+A1 : entity work.dpram generic map (11,8)
 port map
 (
 	clock_a   => clk12,
@@ -243,7 +245,8 @@ port map
 	q_b       => rom1_dout
 );
 
-C1 : work.dpram generic map (11,8)
+-- FES: instantiate the inferred RAM as a VHDL entity.
+C1 : entity work.dpram generic map (11,8)
 port map
 (
 	clock_a   => clk12,
@@ -256,7 +259,8 @@ port map
 	q_b       => rom2_dout
 );
 
-D1 : work.dpram generic map (11,8)
+-- FES: instantiate the inferred RAM as a VHDL entity.
+D1 : entity work.dpram generic map (11,8)
 port map
 (
 	clock_a   => clk12,
@@ -269,7 +273,8 @@ port map
 	q_b       => rom3_dout
 );
 
-E1 : work.dpram generic map (11,8)
+-- FES: instantiate the inferred RAM as a VHDL entity.
+E1 : entity work.dpram generic map (11,8)
 port map
 (
 	clock_a   => clk12,
@@ -334,7 +339,8 @@ end process;
 -- A15 and A14 are not used
 -- Original circuit uses a bipolar PROM in the address decoder, this could be replaced with combinational logic
 
-E2 : work.dpram generic map (5,8)
+-- FES: instantiate the inferred RAM as a VHDL entity.
+E2 : entity work.dpram generic map (5,8)
 port map
 (
 	clock_a   => clk12,

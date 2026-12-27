@@ -81,7 +81,8 @@ begin
 			when "1100" => RPM_val <= 70;
 			when "1101" => RPM_val <= 55;
 			when "1110" => RPM_val <= 40;
-			when "1111" => RPM_val <= 25; 
+			when "1111" => RPM_val <= 25;
+			when others => null; -- FES: hold for non-binary input.
 		end case;
 	end if;
 end process;

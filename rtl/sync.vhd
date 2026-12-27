@@ -116,17 +116,18 @@ end process;
 --		);
 
 
-M2 : work.dpram generic map (8,8)
+-- FES: infer only the connected PROM bits and map the full read port.
+M2 : entity work.dpram generic map (8,4)
 port map
 (
 	clock_a   => clk_12,
 	wren_a    => dn_wr and rom_sync_prom_cs,
 	address_a => dn_addr(7 downto 0),
-	data_a    => dn_data,
+	data_a    => dn_data(3 downto 0),
 
 	clock_b   => clk_12,
 	address_b => sync_reg(3) & V128 & V64 & V16 & V8 & V4 & V2 & V1,
-	q_b(3 downto 0)       => sync_bus 
+	q_b       => sync_bus
 );
 
 

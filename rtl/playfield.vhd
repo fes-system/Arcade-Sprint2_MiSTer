@@ -144,17 +144,18 @@ end process;
 --	Address => char_addr,
 --	q => char_data(3 downto 0) 
 --	);
-R4 : work.dpram generic map (9,8)
+-- FES: infer only the connected PROM bits and map the full read port.
+R4 : entity work.dpram generic map (9,4)
 port map
 (
 	clock_a   => clk12,
 	wren_a    => dn_wr and rom_MSB_cs,
 	address_a => dn_addr(8 downto 0),
-	data_a    => dn_data,
+	data_a    => dn_data(3 downto 0),
 
 	clock_b   => clk6,
 	address_b => char_addr,
-	q_b(3 downto 0)       => char_data(3 downto 0) 
+	q_b       => char_data(3 downto 0)
 );
 
 --P4: entity work.Char_LSB
@@ -163,17 +164,18 @@ port map
 --	Address => char_addr,
 --	q => char_data(7 downto 4) 
 --	);
-P4 : work.dpram generic map (9,8)
+-- FES: infer only the connected PROM bits and map the full read port.
+P4 : entity work.dpram generic map (9,4)
 port map
 (
 	clock_a   => clk12,
 	wren_a    => dn_wr and rom_LSB_cs,
 	address_a => dn_addr(8 downto 0),
-	data_a    => dn_data,
+	data_a    => dn_data(3 downto 0),
 
 	clock_b   => clk6,
 	address_b => char_addr,
-	q_b(3 downto 0)       => char_data(7 downto 4) 
+	q_b       => char_data(7 downto 4)
 );
 
 
