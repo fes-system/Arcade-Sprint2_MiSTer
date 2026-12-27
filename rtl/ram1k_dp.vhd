@@ -7,7 +7,8 @@ use ieee.numeric_std.all;
 entity ram1k_dp is
     port (
         address_a, address_b : in std_logic_vector(9 downto 0);
-        clock                : in std_logic;
+        -- FES: gate both read stages and writes together.
+        clock, ce6           : in std_logic;
         data_a, data_b       : in std_logic_vector(7 downto 0);
         wren_a, wren_b       : in std_logic;
         q_a, q_b             : out std_logic_vector(7 downto 0) := (others => '0')
@@ -24,7 +25,7 @@ begin
     process (clock)
         variable a, b : natural range 0 to 1023;
     begin
-        if rising_edge(clock) then
+        if rising_edge(clock) and ce6 = '1' then
             a := to_integer(unsigned(address_a));
             b := to_integer(unsigned(address_b));
             if wren_a = '1' then

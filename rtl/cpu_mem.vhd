@@ -21,7 +21,9 @@ use IEEE.STD_LOGIC_UNSIGNED.all;
 entity CPU_mem is 
 port(		
 			CLK12					: in  std_logic;
-			CLK6					: in  std_logic; -- 6MHz on schematic
+
+			-- FES: update pixel state on the 12 MHz clock.
+			ce6 : in std_logic;
 			Reset_n				: in  std_logic;
 			VCount				: in 	std_logic_vector(7 downto 0);
 			HCount				: in  std_logic_vector(8 downto 0);
@@ -39,7 +41,7 @@ port(
 			Lamp2					: out std_logic;
 			SteerRst1_n			: out std_logic;
 			SteerRst2_n			: out std_logic;
-			PHI1_O				: out std_logic;
+			ce_phi2 : out std_logic;
 			PHI2_O				: out std_logic;
 			DISPLAY				: out	std_logic_vector(7 downto 0);
 			IO_Adr				: out std_logic_vector(9 downto 0);
@@ -64,7 +66,7 @@ end CPU_mem;
 architecture rtl of CPU_mem is
 
 signal cpu_clk			: std_logic;
-signal PHI1				: std_logic;
+signal ce_phi1 : std_logic;
 signal PHI2				: std_logic;
 signal Q5				: std_logic;
 signal Q6				: std_logic;
@@ -177,10 +179,10 @@ V128 <= VCount(7);
 
 CPU: entity work.T65
 port map(
-		Enable => '1',
+		Enable => ce_phi1,
 		Mode => "00",
 		Res_n => reset_n,
-		Clk => phi1,
+		Clk => clk12,
 		Rdy => '1',
 		Abort_n => '1',
 		IRQ_n => '1',
@@ -203,17 +205,18 @@ NMI_n <= not (Vblank_s and Test_n);
 		
 -- CPU clock
 H4 <= Hcount(2);
-CPU_clock: process(clk12, H4, Q5, Q6)
+-- FES: Q5 and Q6 sample H4 and the previous Q5. Detect transitions
+-- of their OR before the edge, so T65 and both PHI2 latches share clk12.
+CPU_clock: process(clk12)
 begin
-	if rising_edge(clk12) then
-		Q5 <= H4;
-		Q6 <= Q5;
-	end if;
-	phi1 <= not (Q5 or Q6); --?
+    if rising_edge(clk12) then
+        Q5 <= H4;
+        Q6 <= Q5;
+    end if;
 end process;
-
-PHI2 <= (not PHI1);
-PHI1_O <= PHI1;
+PHI2 <= Q5 or Q6;
+ce_phi1 <= PHI2 and not (H4 or Q5);
+ce_phi2 <= not PHI2 and H4;
 PHI2_O <= PHI2;
 
 	
@@ -240,7 +243,7 @@ port map
 	address_a => dn_addr(10 downto 0),
 	data_a    => dn_data,
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => A(10) & ADR(9 downto 0),
 	q_b       => rom1_dout
 );
@@ -254,7 +257,7 @@ port map
 	address_a => dn_addr(10 downto 0),
 	data_a    => dn_data,
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => A(10) & ADR(9 downto 0),
 	q_b       => rom2_dout
 );
@@ -268,7 +271,7 @@ port map
 	address_a => dn_addr(10 downto 0),
 	data_a    => dn_data,
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => A(10) & ADR(9 downto 0),
 	q_b       => rom3_dout
 );
@@ -282,7 +285,7 @@ port map
 	address_a => dn_addr(10 downto 0),
 	data_a    => dn_data,
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => A(10) & ADR(9 downto 0),
 	q_b       => rom4_dout
 );
@@ -306,7 +309,7 @@ end process;
 -- easier to use dual-ported RAM
 RAM: entity work.ram1k_dp
 port map(
-	clock => clk6,
+	clock => clk12, ce6 => ce6,
 -- CPU side	
 	address_a => adr(9 downto 0),
 	wren_a => ram_we,
@@ -327,9 +330,9 @@ Vram_addr <= (V128 or H256_n) & (V64 or H256_n) & (V32 or H256_n) & (V16 and H25
 ram_we <= (not Write_n) and (not Display_n) and Phi2;
 	
 -- Rising edge of phi2 clock latches inverted output of VRAM data bus 	
-F5: process(phi2)
+F5: process(clk12)
 begin
-	if rising_edge(phi2) then
+	if rising_edge(clk12) and ce_phi2 = '1' then
 		display <= not Vram_dout;
 	end if;
 end process;
@@ -452,9 +455,9 @@ SteerRst2_n <= E8_out(5);
 NoiseReset_n <= E8_out(6);
 
 -- H8 9334 
-H8_dec: process(clk6, Adr)
+H8_dec: process(clk12, Adr)
 begin
-if rising_edge(clk6) then
+if rising_edge(clk12) and ce6 = '1' then
 	if (H8_en = '0') then
 	  case Adr(6 downto 4) is
 		 when "000" => Attract_int <= Adr(0);

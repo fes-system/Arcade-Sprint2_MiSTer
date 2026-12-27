@@ -28,7 +28,7 @@ generic(
 			constant Freq_tune : integer := 50 -- Value from 0-100 used to tune the overall engine sound frequency
 			);
 port(		
-			Clk_6			: in  std_logic; 
+			clk12, ce6 : in std_logic;
 			Ena_3k		: in  std_logic;
 			EngineData	: in	std_logic_vector(3 downto 0);
 			Motor			: out std_logic_vector(5 downto 0)
@@ -42,11 +42,11 @@ signal Ramp_term_unfilt		: integer range 1 to 80000;
 signal Ramp_Count 			: integer range 0 to 80000;
 signal Ramp_term				: integer range 1 to 80000;
 signal Freq_mod				: integer range 0 to 400;
-signal Motor_Clk				: std_logic;
-
-signal Counter_A				: std_logic;
-signal Counter_B 				: unsigned(2 downto 0);
-signal Counter_A_clk			: std_logic;
+-- FES: keep the oscillator level as data. The 7492 advances only when
+-- the oscillator returns high after the ramp wraps.
+signal motor_low : std_logic := '1';
+signal Counter_A : std_logic := '0';
+signal Counter_B : unsigned(2 downto 0) := (others => '0');
 
 signal Motor_prefilter 		: unsigned(1 downto 0);
 signal Motor_filter_t1 		: unsigned(3 downto 0);
@@ -62,9 +62,9 @@ begin
 -- The output of this DAC has a capacitor to smooth out the frequency variation.
 -- The constants assigned to RPM_val can be tweaked to adjust the frequency curve
 
-Speed_select: process(Clk_6)
+Speed_select: process(clk12)
 begin
-	if rising_edge(Clk_6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		case EngineData is
 			when "0000" => RPM_val <= 280;
 			when "0001" => RPM_val <= 245;
@@ -91,9 +91,9 @@ end process;
 -- There is a RC filter between the frequency control DAC and the 555 to smooth out the transitions between the
 -- 16 possible states. We can simulate a reasonable approximation of that behavior using a linear slope which is
 -- not truly accurate but should be close enough.
-RC_filt: process(clk_6, ena_3k, ramp_term_unfilt)
+RC_filt: process(clk12)
 begin
-	if rising_edge(clk_6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if ena_3k = '1' then
 			if ramp_term_unfilt > ramp_term then
 				ramp_term <= ramp_term + 5;
@@ -113,37 +113,34 @@ end process;
 ramp_term_unfilt <= ((200 - freq_tune) * RPM_val);
 
 -- Variable frequency oscillator roughly approximating the function of a 555 astable oscillator
-Ramp_osc: process(clk_6)
+Ramp_osc: process(clk12)
+    variable next_b : unsigned(2 downto 0);
 begin
-	if rising_edge(clk_6) then
-		motor_clk <= '1';
-		ramp_count <= ramp_count + 1;
-		if ramp_count > ramp_term then
-			ramp_count <= 0;
-			motor_clk <= '0';
-		end if;
-	end if;
-end process;
-		
-
--- 7492 counter with XOR on two of the outputs creates lumpy engine sound from smooth pulse train
--- 7492 has two sections, one div-by-2 and one div-by-6.
-Engine_counter: process(motor_clk, counter_A_clk, counter_B)
-begin
-	if rising_edge(motor_clk) then
-		Counter_B <= Counter_B + '1';
-	end if;
-	Counter_A_clk <= Counter_B(0) xor Counter_B(2);
-	if rising_edge(counter_A_clk) then 
-		Counter_A <= (not Counter_A);
-	end if;
+    if rising_edge(clk12) and ce6 = '1' then
+        if ramp_count > ramp_term then
+            ramp_count <= 0;
+            motor_low <= '1';
+        else
+            ramp_count <= ramp_count + 1;
+            motor_low <= '0';
+            if motor_low = '1' then
+                next_b := Counter_B + 1;
+                Counter_B <= next_b;
+                -- The second half of the 7492 toggles on a rising B0 XOR B2.
+                if (Counter_B(0) xor Counter_B(2)) = '0' and
+                   (next_b(0) xor next_b(2)) = '1' then
+                    Counter_A <= not Counter_A;
+                end if;
+            end if;
+        end if;
+    end if;
 end process;
 motor_prefilter <= ('0' & Counter_B(2)) + ('0' & Counter_B(1)) + ('0' & Counter_A);
 
 -- Very simple low pass filter, borrowed from MikeJ's Asteroids code
-Engine_filter: process(clk_6)
+Engine_filter: process(clk12)
 begin
-	if rising_edge(clk_6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if (ena_3k = '1') then
 			motor_filter_t1 <= ("00" & motor_prefilter) + ("00" & motor_prefilter);
 			motor_filter_t2 <= motor_filter_t1;

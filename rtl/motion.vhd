@@ -21,9 +21,11 @@ use IEEE.STD_LOGIC_UNSIGNED.all;
 
 entity motion is 
 port(		
-			CLK6			: in  std_logic; -- 6MHz* on schematic
+
+			-- FES: update pixel state on the 12 MHz clock.
+			ce6 : in std_logic;
 			CLK12			: in  std_logic;
-			PHI2			: in  std_logic;
+			PHI2, ce_phi2 : in  std_logic;
 			DISPLAY		: in  std_logic_vector(7 downto 0);
 			H256_s		: in  std_logic; -- 256H* on schematic
 			VCount		: in  std_logic_vector(7 downto 0);
@@ -122,9 +124,9 @@ N4_8 <= not(LM4_sum(7) and LM4_sum(6) and LM4_sum(5) and LM4_sum(4) and LM4_sum(
 
 
 -- D type flip-flops in L5
-L5: process(phi2, N4_8, LM4_sum(2 downto 0))
+L5: process(clk12)
 begin
-	if rising_edge(phi2) then
+	if rising_edge(clk12) and ce_phi2 = '1' then
 		L5_reg <= N4_8 & LM4_sum(2 downto 0);
 	end if;
 end process;
@@ -140,7 +142,7 @@ port map
 	address_a => dn_addr(8 downto 0),
 	data_a    => dn_data(3 downto 0),
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => Display(7 downto 3) & L5_reg(2 downto 0) & phi2,
 	q_b       => Vid(7 downto 4)
 );
@@ -154,7 +156,7 @@ port map
 	address_a => dn_addr(8 downto 0),
 	data_a    => dn_data(3 downto 0),
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => Display(7 downto 3) & L5_reg(2 downto 0) & phi2,
 	q_b       => Vid(3 downto 0)
 );
@@ -168,9 +170,9 @@ J8_6 <= (H256 or H64 or H4);
 -- Decoders
 -- Making K8 synchronous fixes weird problem with ghost artifacts of motion objects
 K8_in <= J8_3 & H32 & H16 & phi0;
-K8: process(clk6, K8_in)
+K8: process(clk12, K8_in)
 begin
-	if rising_edge(clk6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		case K8_in is
 			when "0000" =>
 				K8_out <= "1111111110";
@@ -245,9 +247,9 @@ LDH1_n <= P7_out(1);
 
 -- Car 1 Horizontal position counter
 -- This combines two 74163s at locations R5 and R6 on the PCB 
-R5_6: process(clk6, H256_s, LDH1_n, Display)
+R5_6: process(clk12, H256_s, LDH1_n, Display)
 begin
-	if rising_edge(clk6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if LDH1_n = '0' then -- preload the counter
 			Car1_Hpos <= Display;
 		elsif H256_s = '1' then -- increment the counter
@@ -263,27 +265,37 @@ end process;
 
 -- Car 1 video shift register
 -- This combines two 74165s at locations M7 and N7 on the PCB
-M_N7: process(clk12, Car1_Inh, LDV1A_n, LDV1B_n, Vid)
+M_N7: process(clk12)
+    variable last_a, last_b : std_logic := '1';
+    variable data : std_logic_vector(15 downto 0);
 begin
-	if LDV1A_n = '0' then
-			Car1_reg(7 downto 0) <= Vid(7 downto 1) & '0'; -- Preload the LSB register
-	elsif LDV1B_n = '0' then
-			Car1_reg(15 downto 8) <= Vid(7 downto 0); -- Preload the MSB register
-	elsif rising_edge(clk12) then
-		if Car1_Inh = '0' then
-			Car1_reg <= '0' & Car1_reg(15 downto 1);
-		end if;
-	end if;
+    -- FES: the PROM changes before K8 releases the previous preload.
+    -- Apply both selects to the settled byte before shifting.
+    if rising_edge(clk12) then
+        data := Car1_reg;
+        if last_a = '0' or LDV1A_n = '0' then
+            data(7 downto 0) := Vid(7 downto 1) & '0';
+        end if;
+        if last_b = '0' or LDV1B_n = '0' then
+            data(15 downto 8) := Vid;
+        end if;
+        last_a := LDV1A_n;
+        last_b := LDV1B_n;
+        if LDV1A_n = '1' and LDV1B_n = '1' and Car1_Inh = '0' then
+            data := '0' & data(15 downto 1);
+        end if;
+        Car1_reg <= data;
+    end if;
 end process;
-Car1 <= Car1_reg(0);
-Car1_n <= not Car1_reg(0);
+Car1 <= (Car1_reg(0) and LDV1A_n);
+Car1_n <= not (Car1_reg(0) and LDV1A_n);
 
 
 -- Car 2 Horizontal position counter
 -- This combines two 74LS163s at locations P5 and P6 on the PCB 
-P5_6: process(clk6, H256_s, LDH2_n, Display)
+P5_6: process(clk12, H256_s, LDH2_n, Display)
 begin
-	if rising_edge(clk6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if LDH2_n = '0' then -- preload the counter
 			Car2_Hpos <= Display;
 		elsif H256_s = '1' then -- increment the counter
@@ -298,27 +310,37 @@ begin
 end process;
 
 -- Car 2 video shift register
-K_L7: process(clk12, Car2_Inh, LDV2A_n, LDV2B_n, Vid)
+K_L7: process(clk12)
+    variable last_a, last_b : std_logic := '1';
+    variable data : std_logic_vector(15 downto 0);
 begin
-	if LDV2A_n = '0' then
-			Car2_reg(7 downto 0) <= Vid(7 downto 1) & '0'; -- Preload the LSB register
-	elsif LDV2B_n = '0' then
-			Car2_reg(15 downto 8) <= Vid(7 downto 0); -- Preload the MSB register
-	elsif rising_edge(clk12) then
-		if Car2_Inh = '0' then
-			Car2_reg <= '0' & Car2_reg(15 downto 1);
-		end if;
-	end if;
+    -- FES: the PROM changes before K8 releases the previous preload.
+    -- Apply both selects to the settled byte before shifting.
+    if rising_edge(clk12) then
+        data := Car2_reg;
+        if last_a = '0' or LDV2A_n = '0' then
+            data(7 downto 0) := Vid(7 downto 1) & '0';
+        end if;
+        if last_b = '0' or LDV2B_n = '0' then
+            data(15 downto 8) := Vid;
+        end if;
+        last_a := LDV2A_n;
+        last_b := LDV2B_n;
+        if LDV2A_n = '1' and LDV2B_n = '1' and Car2_Inh = '0' then
+            data := '0' & data(15 downto 1);
+        end if;
+        Car2_reg <= data;
+    end if;
 end process;
-Car2 <= Car2_reg(0);
-Car2_n <= not Car2_reg(0);
+Car2 <= (Car2_reg(0) and LDV2A_n);
+Car2_n <= not (Car2_reg(0) and LDV2A_n);
 
 
 -- Car 3 Horizontal position counter
 -- This combines two 74LS163s at locations N5 and N6 on the PCB 
-N5_6: process(clk6, H256_s, LDH3_n, Display)
+N5_6: process(clk12, H256_s, LDH3_n, Display)
 begin
-	if rising_edge(clk6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if LDH3_n = '0' then -- preload the counter
 			Car3_Hpos <= Display;
 		elsif H256_s = '1' then -- increment the counter
@@ -333,25 +355,35 @@ begin
 end process;
 
 -- Car 3 video shift register
-H_J7: process(clk12, Car3_Inh, LDV3A_n, LDV3B_n, Vid)
+H_J7: process(clk12)
+    variable last_a, last_b : std_logic := '1';
+    variable data : std_logic_vector(15 downto 0);
 begin
-	if LDV3A_n = '0' then
-			Car3_reg(7 downto 0) <= Vid(7 downto 1) & '0'; -- Preload the LSB register
-	elsif LDV3B_n = '0' then
-			Car3_reg(15 downto 8) <= Vid(7 downto 0); -- Preload the MSB register
-	elsif rising_edge(clk12) then
-		if Car3_Inh = '0' then
-			Car3_reg <= '0' & Car3_reg(15 downto 1);
-		end if;
-	end if;
+    -- FES: the PROM changes before K8 releases the previous preload.
+    -- Apply both selects to the settled byte before shifting.
+    if rising_edge(clk12) then
+        data := Car3_reg;
+        if last_a = '0' or LDV3A_n = '0' then
+            data(7 downto 0) := Vid(7 downto 1) & '0';
+        end if;
+        if last_b = '0' or LDV3B_n = '0' then
+            data(15 downto 8) := Vid;
+        end if;
+        last_a := LDV3A_n;
+        last_b := LDV3B_n;
+        if LDV3A_n = '1' and LDV3B_n = '1' and Car3_Inh = '0' then
+            data := '0' & data(15 downto 1);
+        end if;
+        Car3_reg <= data;
+    end if;
 end process;
 
 
 -- Car 4 Horizontal position counter
 -- This combines two 74LS163s at locations M5 and M6 on the PCB 
-M5_6: process(clk6, H256_s, LDH4_n, Display)
+M5_6: process(clk12, H256_s, LDH4_n, Display)
 begin
-	if rising_edge(clk6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if LDH4_n = '0' then -- preload the counter
 			Car4_Hpos <= Display;
 		elsif H256_s = '1' then -- increment the counter
@@ -366,18 +398,28 @@ begin
 end process;
 
 -- Car 4 video shift register
-E_F7: process(clk12, Car4_Inh, LDV4A_n, LDV4B_n, Vid)
+E_F7: process(clk12)
+    variable last_a, last_b : std_logic := '1';
+    variable data : std_logic_vector(15 downto 0);
 begin
-	if LDV4A_n = '0' then
-			Car4_reg(7 downto 0) <= Vid(7 downto 1) & '0'; -- Preload the LSB register
-	elsif LDV4B_n = '0' then
-			Car4_reg(15 downto 8) <= Vid(7 downto 0); -- Preload the MSB register
-	elsif rising_edge(clk12) then
-		if Car4_Inh = '0' then
-			Car4_reg <= '0' & Car4_reg(15 downto 1);
-		end if;
-	end if;
+    -- FES: the PROM changes before K8 releases the previous preload.
+    -- Apply both selects to the settled byte before shifting.
+    if rising_edge(clk12) then
+        data := Car4_reg;
+        if last_a = '0' or LDV4A_n = '0' then
+            data(7 downto 0) := Vid(7 downto 1) & '0';
+        end if;
+        if last_b = '0' or LDV4B_n = '0' then
+            data(15 downto 8) := Vid;
+        end if;
+        last_a := LDV4A_n;
+        last_b := LDV4B_n;
+        if LDV4A_n = '1' and LDV4B_n = '1' and Car4_Inh = '0' then
+            data := '0' & data(15 downto 1);
+        end if;
+        Car4_reg <= data;
+    end if;
 end process;
-Car3_4_n <= not (Car3_reg(0) or Car4_reg(0));
+Car3_4_n <= not ((Car3_reg(0) and LDV3A_n) or (Car4_reg(0) and LDV4A_n));
 
 end rtl;
