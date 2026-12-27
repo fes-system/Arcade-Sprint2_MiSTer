@@ -124,7 +124,7 @@ N4_8 <= not(LM4_sum(7) and LM4_sum(6) and LM4_sum(5) and LM4_sum(4) and LM4_sum(
 
 
 -- D type flip-flops in L5
-L5: process(clk12)
+L5: process(clk12, ce_phi2)
 begin
 	if rising_edge(clk12) and ce_phi2 = '1' then
 		L5_reg <= N4_8 & LM4_sum(2 downto 0);
@@ -170,7 +170,7 @@ J8_6 <= (H256 or H64 or H4);
 -- Decoders
 -- Making K8 synchronous fixes weird problem with ghost artifacts of motion objects
 K8_in <= J8_3 & H32 & H16 & phi0;
-K8: process(clk12, K8_in)
+K8: process(clk12, K8_in, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		case K8_in is
@@ -247,7 +247,7 @@ LDH1_n <= P7_out(1);
 
 -- Car 1 Horizontal position counter
 -- This combines two 74163s at locations R5 and R6 on the PCB 
-R5_6: process(clk12, H256_s, LDH1_n, Display)
+R5_6: process(clk12, H256_s, LDH1_n, Display, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		if LDH1_n = '0' then -- preload the counter
@@ -293,7 +293,7 @@ Car1_n <= not (Car1_reg(0) and LDV1A_n);
 
 -- Car 2 Horizontal position counter
 -- This combines two 74LS163s at locations P5 and P6 on the PCB 
-P5_6: process(clk12, H256_s, LDH2_n, Display)
+P5_6: process(clk12, H256_s, LDH2_n, Display, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		if LDH2_n = '0' then -- preload the counter
@@ -338,7 +338,7 @@ Car2_n <= not (Car2_reg(0) and LDV2A_n);
 
 -- Car 3 Horizontal position counter
 -- This combines two 74LS163s at locations N5 and N6 on the PCB 
-N5_6: process(clk12, H256_s, LDH3_n, Display)
+N5_6: process(clk12, H256_s, LDH3_n, Display, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		if LDH3_n = '0' then -- preload the counter
@@ -381,7 +381,7 @@ end process;
 
 -- Car 4 Horizontal position counter
 -- This combines two 74LS163s at locations M5 and M6 on the PCB 
-M5_6: process(clk12, H256_s, LDH4_n, Display)
+M5_6: process(clk12, H256_s, LDH4_n, Display, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		if LDH4_n = '0' then -- preload the counter

@@ -182,7 +182,7 @@ port map
 
 
 -- 74LS166 video shift register	
-R3: process(clk12, P3_3, VBlank_n_s, char_data, shift_data)
+R3: process(clk12, P3_3, VBlank_n_s, char_data, shift_data, ce6)
 begin
 	if VBlank_n_s = '0' then -- Connected Clear input
 		shift_data <= (others => '0');
@@ -199,7 +199,7 @@ end process;
 
 -- 9316 counter at R2
 -- CEP and CET tied to ground, counter is used only as a synchronous latch
-R2: process(clk12, R7_12, display, H256, P2_13, P3_6)
+R2: process(clk12, R7_12, display, H256, P2_13, P3_6, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		if R7_12 = '0' then

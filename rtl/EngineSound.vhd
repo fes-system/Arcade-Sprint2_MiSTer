@@ -62,7 +62,7 @@ begin
 -- The output of this DAC has a capacitor to smooth out the frequency variation.
 -- The constants assigned to RPM_val can be tweaked to adjust the frequency curve
 
-Speed_select: process(clk12)
+Speed_select: process(clk12, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		case EngineData is
@@ -91,7 +91,7 @@ end process;
 -- There is a RC filter between the frequency control DAC and the 555 to smooth out the transitions between the
 -- 16 possible states. We can simulate a reasonable approximation of that behavior using a linear slope which is
 -- not truly accurate but should be close enough.
-RC_filt: process(clk12)
+RC_filt: process(clk12, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		if ena_3k = '1' then
@@ -113,7 +113,7 @@ end process;
 ramp_term_unfilt <= ((200 - freq_tune) * RPM_val);
 
 -- Variable frequency oscillator roughly approximating the function of a 555 astable oscillator
-Ramp_osc: process(clk12)
+Ramp_osc: process(clk12, ce6)
     variable next_b : unsigned(2 downto 0);
 begin
     if rising_edge(clk12) and ce6 = '1' then
@@ -138,7 +138,7 @@ end process;
 motor_prefilter <= ('0' & Counter_B(2)) + ('0' & Counter_B(1)) + ('0' & Counter_A);
 
 -- Very simple low pass filter, borrowed from MikeJ's Asteroids code
-Engine_filter: process(clk12)
+Engine_filter: process(clk12, ce6)
 begin
 	if rising_edge(clk12) and ce6 = '1' then
 		if (ena_3k = '1') then

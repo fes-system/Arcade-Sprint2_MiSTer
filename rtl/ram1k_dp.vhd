@@ -22,7 +22,7 @@ architecture rtl of ram1k_dp is
 begin
     -- A write returns its new byte on that port. Sprint ties wren_b low.
     -- The original IP leaves mixed-port collisions unspecified.
-    process (clock)
+    process (clock, ce6)
         variable a, b : natural range 0 to 1023;
     begin
         if rising_edge(clock) and ce6 = '1' then

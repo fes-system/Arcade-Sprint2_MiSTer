@@ -43,7 +43,7 @@ signal Screech_state : std_logic := '0';
 
 begin
 
-Screech: process(Clk, Screech_state)
+Screech: process(Clk, Screech_state, ce)
 begin
 	if rising_edge(Clk) and ce = '1' then
 		if screech_state = '1' then -- screech_state is 1, counter is rising
