@@ -20,7 +20,9 @@ use IEEE.STD_LOGIC_UNSIGNED.all;
 
 entity playfield is 
 port(   
-			clk6				: in	std_logic;
+
+			-- FES: update pixel state on the 12 MHz clock.
+			ce6 : in std_logic;
 			Clk12				: in	std_logic;			
 			display			: in	std_logic_vector(7 downto 0);
 			HCount			: in  std_logic_vector(8 downto 0);
@@ -144,17 +146,18 @@ end process;
 --	Address => char_addr,
 --	q => char_data(3 downto 0) 
 --	);
-R4 : work.dpram generic map (9,8)
+-- FES: infer only the connected PROM bits and map the full read port.
+R4 : entity work.dpram generic map (9,4)
 port map
 (
 	clock_a   => clk12,
 	wren_a    => dn_wr and rom_MSB_cs,
 	address_a => dn_addr(8 downto 0),
-	data_a    => dn_data,
+	data_a    => dn_data(3 downto 0),
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => char_addr,
-	q_b(3 downto 0)       => char_data(3 downto 0) 
+	q_b       => char_data(3 downto 0)
 );
 
 --P4: entity work.Char_LSB
@@ -163,26 +166,27 @@ port map
 --	Address => char_addr,
 --	q => char_data(7 downto 4) 
 --	);
-P4 : work.dpram generic map (9,8)
+-- FES: infer only the connected PROM bits and map the full read port.
+P4 : entity work.dpram generic map (9,4)
 port map
 (
 	clock_a   => clk12,
 	wren_a    => dn_wr and rom_LSB_cs,
 	address_a => dn_addr(8 downto 0),
-	data_a    => dn_data,
+	data_a    => dn_data(3 downto 0),
 
-	clock_b   => clk6,
+	clock_b   => clk12, enable_b => ce6,
 	address_b => char_addr,
-	q_b(3 downto 0)       => char_data(7 downto 4) 
+	q_b       => char_data(7 downto 4)
 );
 
 
 -- 74LS166 video shift register	
-R3: process(clk6, P3_3, VBlank_n_s, char_data, shift_data)
+R3: process(clk12, P3_3, VBlank_n_s, char_data, shift_data, ce6)
 begin
 	if VBlank_n_s = '0' then -- Connected Clear input
 		shift_data <= (others => '0');
-	elsif rising_edge(clk6) then 
+	elsif rising_edge(clk12) and ce6 = '1' then
 		if P3_3 = '0' then -- Parallel load
 			shift_data <= char_data(7 downto 0);
 		else
@@ -195,9 +199,9 @@ end process;
 
 -- 9316 counter at R2
 -- CEP and CET tied to ground, counter is used only as a synchronous latch
-R2: process(clk6, R7_12, display, H256, P2_13, P3_6)
+R2: process(clk12, R7_12, display, H256, P2_13, P3_6, ce6)
 begin
-	if rising_edge(clk6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if R7_12 = '0' then
 			--R2_reg <= (H256 & display(7) & P3_6 & P2_13);
 			R2_reg <= (H256 & DISPLAY_7 & P3_6 & P2_13);

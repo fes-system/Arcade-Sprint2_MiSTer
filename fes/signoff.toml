@@ -1,0 +1,14 @@
+version = 1
+
+# Endpoint tension varies with placement. These registers stay timed.
+[[basis]]
+rule = "TMC-20602"
+name = "cpu-address-and-control"
+match = { "0" = '<emu>sprint2\|CPU\|(?:Q5|Q6|WRITE_n|CPU\|(?:AD|BAH|BAL|DL|IR|MCycle|PC|S|Set_Addr_To_r|Write_Data_r)\[[0-9]+\])(?:~DUPLICATE)?' }
+qualifier = "The T65 address and instruction state and the bus phase registers drive the shared RAM address and write decode. Endpoint tension measures placement demand on this synchronous logic. Setup and hold remain required on the master clock."
+
+[[basis]]
+rule = "TMC-20602"
+name = "pixel-enable"
+match = { "0" = '<emu>sprint2\|Vid_sync\|h_counter\[0\](?:~DUPLICATE)?' }
+qualifier = "The horizontal low bit enables pixel updates across video, memory and sound. Its many destinations are clock enables timed on the master clock. This finding covers only the placement metric."

@@ -16,6 +16,7 @@ set_global_assignment -name VHDL_FILE rtl/motion.vhd
 set_global_assignment -name VHDL_FILE rtl/Inputs.vhd
 set_global_assignment -name VHDL_FILE rtl/EngineSound.vhd
 set_global_assignment -name VHDL_FILE rtl/deltasigma.vhd
+# FES: use inferred CPU/video RAM in place of the generated Cyclone IP.
+set_global_assignment -name VHDL_FILE rtl/ram1k_dp.vhd
 set_global_assignment -name VHDL_FILE rtl/cpu_mem.vhd
 set_global_assignment -name VHDL_FILE rtl/collision.vhd
-set_global_assignment -name QIP_FILE rtl/Altera/ram1k_dp.qip

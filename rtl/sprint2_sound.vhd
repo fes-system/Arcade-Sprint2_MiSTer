@@ -22,7 +22,8 @@ use IEEE.STD_LOGIC_UNSIGNED.all;
 entity audio is 
 port(		
 			Clk_50			: in	std_logic;
-			Clk_6				: in  std_logic;
+
+			clk12, ce6, ce_h4, ce_v2 : in std_logic;
 			Reset_n			: in	std_logic;
 			Motor1_n			: in	std_logic;
 			Motor2_n			: in  std_logic;
@@ -32,8 +33,6 @@ port(
 			NoiseReset_n	: in  std_logic;
 			Attract			: in  std_logic;
 			Display			: in	std_logic_vector(7 downto 0);
-			HCount			: in  std_logic_vector(8 downto 0);
-			VCount			: in  std_logic_vector(7 downto 0);
 			Audio1			: out std_logic_vector(6 downto 0);
 			Audio2	   	: out std_logic_vector(6 downto 0));
 end audio;
@@ -42,18 +41,19 @@ architecture rtl of audio is
 
 signal reset			: std_logic;
 
-signal H4				: std_logic;
-signal V2				: std_logic;
 
 signal Noise			: std_logic;
 signal Noise_Shift	: std_logic_vector(15 downto 0);
-signal Shift_in  		: std_logic;
+signal Shift_in : std_logic := '0';
 
 signal Screech_snd1	: std_logic;
 signal Screech_snd2	: std_logic;
 signal Screech1		: std_logic_vector(3 downto 0);
 signal Screech2		: std_logic_vector(3 downto 0);
 
+signal Crash_hold : std_logic_vector(3 downto 0);
+signal Motor1_speed_hold : std_logic_vector(3 downto 0);
+signal Motor2_speed_hold : std_logic_vector(3 downto 0);
 signal Crash			: std_logic_vector(3 downto 0);
 signal Bang				: std_logic_vector(3 downto 0);
 
@@ -66,7 +66,7 @@ signal Motor2_snd		: std_logic_vector(5 downto 0);
 signal P1_audio		: std_logic_vector(6 downto 0);
 signal P2_audio		: std_logic_vector(6 downto 0);
 
-signal ena_count		: std_logic_vector(10 downto 0);
+signal ena_count : std_logic_vector(10 downto 0) := (others => '0');
 signal ena_3k			: std_logic;
 
 signal bang_prefilter     : std_logic_vector(3 downto 0);
@@ -78,26 +78,14 @@ signal bang_filtered      : std_logic_vector(5 downto 0);
 
 begin
 
--- HCount
--- (0) 1H 	3 MHz
--- (1) 2H   1.5MHz
--- (2) 4H	750 kHz
--- (3) 8H	375 kHz
--- (4) 16H	187 kHz
--- (5) 32H	93 kHz
--- (6) 64H	46 kHz
--- (7) 128H 23 kHz
--- (8) 256H 12 kHz
-
-reset <= (not reset_n);
-
-H4 <= HCount(2);
-V2 <= VCount(1);
+-- FES: use the raster enables for H4 and V2 instead of clocking from
+-- video counter bits. All sound state advances on the same master clock.
+reset <= not reset_n;
 
 -- Generate the 3kHz clock enable used by the filter
-Enable: process(clk_6)
+Enable: process(clk12, ce6)
 begin
-	if rising_edge(CLK_6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		ena_count <= ena_count + "1";
 		ena_3k <= '0';
 		if (ena_count(10 downto 0) = "00000000000") then
@@ -108,12 +96,12 @@ end process;
 
 
 -- LFSR that generates pseudo-random noise
-Noise_gen: process(NoiseReset_n, V2)
+Noise_gen: process(NoiseReset_n, clk12, ce_v2)
 begin
 	if (noisereset_n = '0') then
 		noise_shift <= (others => '0');
 		noise <= '0';
-	elsif rising_edge(V2) then
+	elsif rising_edge(clk12) and ce_v2 = '1' then
 		shift_in <= not(noise_shift(6) xor noise_shift(8));
 		noise_shift <= shift_in & noise_shift(15 downto 1);
 		noise <= noise_shift(0); 
@@ -130,7 +118,7 @@ generic map( -- These values can be tweaked to tune the screech sound
 		Dec2 => 16  -- Ramp decrease rate when noise = 1
 		)
 port map(
-		Clk => H4,
+		Clk => clk12, ce => ce_h4,
 		Noise => noise,
 		Screech_out => screech_snd1
 		);
@@ -144,7 +132,7 @@ generic map( -- These values can be tweaked to tune the screech sound
 		Dec2 => 12  -- Ramp decrease rate when noise = 1
 		)
 port map(
-		Clk => H4,
+		Clk => clk12, ce => ce_h4,
 		Noise => noise,
 		Screech_out => screech_snd2
 		);
@@ -166,22 +154,32 @@ begin
 end process;
 		
 	
-Crash_sound: process(crash_n, crash, display, noise)		
+-- FES: P7 selects a nibble while H4 is low. Display changes on the
+-- later PHI2 rise. Pass the selected value straight to the filters
+-- and retain the last selected sample on the 12 MHz clock.
+sound_data: process(clk12)
 begin
-	if crash_n = '0' then
-		crash <= display(3 downto 0);
-	end if;
-	if noise = '1' then
-		bang_prefilter <= crash;
-	else
-		bang_prefilter <= "0000";
-	end if;
+    if rising_edge(clk12) then
+        if Crash_n = '0' then
+            Crash_hold <= Display(3 downto 0);
+        end if;
+        if Motor1_n = '0' then
+            Motor1_speed_hold <= Display(3 downto 0);
+        end if;
+        if Motor2_n = '0' then
+            Motor2_speed_hold <= Display(3 downto 0);
+        end if;
+    end if;
 end process;
+Crash <= Display(3 downto 0) when Crash_n = '0' else Crash_hold;
+Motor1_speed <= Display(3 downto 0) when Motor1_n = '0' else Motor1_speed_hold;
+Motor2_speed <= Display(3 downto 0) when Motor2_n = '0' else Motor2_speed_hold;
+bang_prefilter <= Crash when Noise = '1' else "0000";
 
 ---- Very simple low pass filter, borrowed from MikeJ's Asteroids code
-Crash_filter: process(clk_6)
+Crash_filter: process(clk12, ce6)
 begin
-	if rising_edge(clk_6) then
+	if rising_edge(clk12) and ce6 = '1' then
 		if (ena_3k = '1') then
 			bang_filter_t1 <= bang_prefilter;
 			bang_filter_t2 <= bang_filter_t1;
@@ -194,38 +192,24 @@ begin
 end process;	
 
 
-Motor1_latch: process(Motor1_n, Display)
-begin
-	if Motor1_n = '0' then
-		Motor1_speed <= Display(3 downto 0);
-	end if;
-end process;
-
 Motor1: entity work.EngineSound 
 generic map( 
 		Freq_tune => 50 -- Tuning pot for engine sound frequency
 		)
 port map(		
-		Clk_6 => clk_6, 
+		clk12 => clk12, ce6 => ce6,
 		Ena_3k => ena_3k,
 		EngineData => motor1_speed,
 		Motor => motor1_snd
 		);
 	
 
-Motor2_latch: process(Motor2_n, Display)
-begin
-	if Motor2_n = '0' then
-		Motor2_speed <= Display(3 downto 0);
-	end if;
-end process;
-	
 Motor2: entity work.EngineSound 
 generic map( 
 		Freq_tune => 48 -- Tuning pot for engine sound frequency
 		)
 port map(		
-		Clk_6 => clk_6, 
+		clk12 => clk12, ce6 => ce6,
 		Ena_3k => ena_3k,
 		EngineData => motor2_speed,
 		Motor => motor2_snd
