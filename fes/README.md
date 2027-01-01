@@ -23,3 +23,5 @@ High scores are not saved.
   the encoder on the falling edge after each rising-edge update.
 - The car shift registers sample the PROM synchronously and preserve the
   previous load select through the byte change at the decoder boundary.
+- The coin is on Y (top). Upstream puts it on X with Next Track, which
+  leaves it without a pad button here.

@@ -82,7 +82,7 @@ localparam CONF_STR = {
 	"-;",
 	"R0,Reset;",
 	"J1,Gas,GearUp,GearDown,Next Track,Start 1P,Start 2P,Coin;",
-	"jn,A,R,L,X,Start,Select,X;",
+	"jn,A,R,L,X,Start,Select,Y;",
 	"V,v",`BUILD_DATE
 };
 
